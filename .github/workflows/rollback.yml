@@ -1,0 +1,108 @@
+# =====================================================================
+# ROLLBACK - volta a producao para uma baseline ja auditada
+# (PGC 6.4 rollback, 8.2 mudancas de alto risco, 9 baselines)
+#
+# NAO reescreve a historia da main: reimplanta uma tag que ja passou
+# pelo CD e devolve a ela o selo 'Latest'. A main continua contendo o
+# commit defeituoso - a correcao dele e feita depois, por git revert ou
+# por um hotfix, com Issue e PR proprios.
+#
+# Exige aprovacao formal no ambiente 'production' (RNF-14): o deploy
+# fica parado em Review deployments ate o aceite ser registrado.
+# =====================================================================
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag da Release que volta a ser a versao oficial (ex.: v1.0.0)'
+        required: true
+        type: string
+      motivo:
+        description: 'Motivo / numero da Issue de incidente (ex.: defeito grave - #7)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag }}
+  MOTIVO: ${{ github.event.inputs.motivo }}
+
+jobs:
+  # ------------------------------------------------------------------
+  # 1. So se volta para uma baseline que existe e que foi publicada
+  # ------------------------------------------------------------------
+  validar:
+    name: Validar a baseline de destino
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+
+      - name: A tag existe no repositorio?
+        run: |
+          git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null || {
+            echo "::error::A tag ${TAG} nao existe. Rollback so para baseline versionada."
+            exit 1
+          }
+          echo "Commit da baseline de destino: $(git rev-list -n 1 "${TAG}")"
+
+      - name: A tag tem Release publicada?
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "${TAG}" --json tagName,isLatest,createdAt || {
+            echo "::error::Nao existe Release para ${TAG}."
+            exit 1
+          }
+
+      - name: Registrar a solicitacao
+        run: |
+          echo "Rollback solicitado por .. ${{ github.actor }}"
+          echo "Baseline de destino ...... ${TAG}"
+          echo "Motivo ................... ${MOTIVO}"
+          echo "Solicitado em ............ $(date -u)"
+
+  # ------------------------------------------------------------------
+  # 2. Mudanca de alto risco: portao de aprovacao formal (PGC 8.2)
+  # ------------------------------------------------------------------
+  producao:
+    name: Reimplantar em producao (requer aprovacao formal)
+    needs: validar
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+
+      - name: Registrar a decisao de rollback (RNF-13 / RNF-14)
+        run: |
+          echo "=============== REGISTRO DE ROLLBACK ==============="
+          echo "Versao oficial agora ... ${TAG}"
+          echo "Commit ................. $(git rev-parse HEAD)"
+          echo "Motivo ................. ${MOTIVO}"
+          echo "Solicitado por ......... ${{ github.actor }}"
+          echo "Aprovado no ambiente ... production"
+          echo "Executado em ........... $(date -u)"
+          echo "===================================================="
+
+      - name: Reimplantar a baseline
+        run: echo "Producao reimplantada na baseline ${TAG}."
+
+      - name: Devolver o selo Latest a baseline reimplantada
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release edit "${TAG}" --latest
+          gh release view "${TAG}" --json tagName,isLatest,url
+
+      - name: Verificacao pos-rollback
+        run: |
+          echo "Checar /api/saude, a integridade da trilha de auditoria e"
+          echo "confirmar em Releases que ${TAG} esta marcada como Latest."

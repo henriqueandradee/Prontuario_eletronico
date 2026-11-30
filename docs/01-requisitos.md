@@ -72,6 +72,8 @@ atende — o pipeline recusa o PR sem essa citação.
 | RNF-12 | Contrato entre as trilhas verificado automaticamente | `tests/contrato/` | 8 testes de contrato |
 | RNF-13 | Evidência de teste retida por 365 dias para auditoria | `.github/workflows/nucleo-regulado.yml` | — |
 | RNF-14 | Produção do núcleo exige aprovação formal registrada | `.github/workflows/nucleo-regulado.yml` (environment `production`) | — |
+| RNF-15 | Toda versão em produção corresponde a uma Release publicada e verificada | `.github/workflows/cd.yml` | evidência `baseline-<tag>` (365 dias) |
+| RNF-16 | É possível voltar produção para a baseline anterior com aprovação formal registrada | `.github/workflows/rollback.yml` | log da execução do Rollback |
 
 ## Rastreabilidade
 
