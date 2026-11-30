@@ -254,6 +254,18 @@ export function criarServicoProntuario(db, auditoria) {
     });
     if (!Object.keys(s).length) throw erroRequisicao('Informe ao menos um sinal vital.');
 
+    // RF-08: as faixas acima validam cada pressao isoladamente, entao o par
+    // invertido (80/120, erro de digitacao mais comum no registro de sinais)
+    // passaria. A sistolica e sempre maior que a diastolica: um par invertido
+    // e dado impossivel e contamina os alertas de avaliarSinais. Registro
+    // clinico e append-only (RF-07): barrar na entrada evita retificacao.
+    if (s.pa_sistolica !== undefined && s.pa_diastolica !== undefined
+        && s.pa_sistolica <= s.pa_diastolica) {
+      throw erroRequisicao('Pressao arterial invertida.', [
+        `sistolica (${s.pa_sistolica}) deve ser maior que a diastolica (${s.pa_diastolica})`,
+      ]);
+    }
+
     const colunas = Object.keys(s);
     const { lastInsertRowid } = db.prepare(`
       INSERT INTO sinais_vitais (${colunas.join(',')}, atendimento_id, registrado_por)

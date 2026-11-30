@@ -19,7 +19,7 @@ atende — o pipeline recusa o PR sem essa citação.
 | RF-05 | Impedir dois atendimentos abertos para o mesmo paciente | `prontuario.service.js:abrirAtendimento` | idem |
 | RF-06 | Registrar evolução clínica com assinatura eletrônica | `prontuario.service.js:registrarEvolucao` | "assina eletronicamente cada registro" |
 | RF-07 | Manter o registro clínico append-only; correção só por retificação | `prontuario.service.js:registrarEvolucao` | "retificação não apaga o original" |
-| RF-08 | Registrar sinais vitais com faixas fisiológicas válidas | `prontuario.service.js:registrarSinaisVitais` | "recusa sinais impossíveis" |
+| RF-08 | Registrar sinais vitais com faixas fisiológicas válidas, incluindo a coerência entre sistólica e diastólica | `prontuario.service.js:registrarSinaisVitais` | "recusa sinais impossíveis" e "recusa pressão arterial invertida" |
 | RF-09 | Alertar sinais vitais fora da faixa de referência | `prontuario.service.js:avaliarSinais` | "sinais fora da faixa geram alertas" |
 | RF-10 | Prescrever medicamento com dose, via e frequência | `prontuario.service.js:prescrever` | "medicamento sem conflito passa" |
 | RF-11 | Bloquear prescrição de medicamento com alergia registrada | `prontuario.service.js:prescrever` | "bloqueia prescrição com alergia" |

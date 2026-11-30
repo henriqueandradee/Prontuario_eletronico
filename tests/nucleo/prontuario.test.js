@@ -192,4 +192,40 @@ describe('Seguranca do paciente', () => {
     assert.throws(() => app.prontuario.registrarSinaisVitais(at.id,
       {}, app.equipe.enfermeiro, app.ip), /ao menos um sinal vital/);
   });
+
+  // RF-08 / Issue #5: cada pressao esta na sua faixa, mas o par e impossivel.
+  test('recusa pressao arterial invertida e aceita o par correto', () => {
+    const p = pacienteDeTeste(app);
+    const at = app.prontuario.abrirAtendimento({
+      paciente_id: p.id, tipo: 'emergencia', origem: 'balcao', queixa_principal: 'Avaliacao clinica.',
+    }, app.equipe.recepcao, app.ip);
+
+    // 80/120: inversao de digitacao. Ambos os valores estao dentro das faixas
+    // individuais, logo so a regra nova barra este registro.
+    assert.throws(() => app.prontuario.registrarSinaisVitais(at.id,
+      { pa_sistolica: 80, pa_diastolica: 120 }, app.equipe.enfermeiro, app.ip),
+      /Pressao arterial invertida/);
+
+    // Sistolica igual a diastolica tambem e impossivel.
+    assert.throws(() => app.prontuario.registrarSinaisVitais(at.id,
+      { pa_sistolica: 100, pa_diastolica: 100 }, app.equipe.enfermeiro, app.ip),
+      /Pressao arterial invertida/);
+
+    // Nada foi gravado pelas tentativas recusadas.
+    const antes = app.db.prepare(
+      'SELECT COUNT(*) AS n FROM sinais_vitais WHERE atendimento_id = ?').get(at.id).n;
+    assert.equal(antes, 0);
+
+    // O par correto passa.
+    const ok = app.prontuario.registrarSinaisVitais(at.id,
+      { pa_sistolica: 120, pa_diastolica: 80 }, app.equipe.enfermeiro, app.ip);
+    assert.equal(ok.pa_sistolica, 120);
+    assert.equal(ok.pa_diastolica, 80);
+
+    // Informar apenas uma das duas continua permitido (registro parcial).
+    const parcial = app.prontuario.registrarSinaisVitais(at.id,
+      { pa_sistolica: 118 }, app.equipe.enfermeiro, app.ip);
+    assert.equal(parcial.pa_sistolica, 118);
+    assert.equal(parcial.pa_diastolica, null);
+  });
 });
