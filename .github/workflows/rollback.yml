@@ -54,7 +54,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view "${TAG}" --json tagName,isLatest,createdAt || {
+          gh release view "${TAG}" --json tagName,createdAt,publishedAt || {
             echo "::error::Nao existe Release para ${TAG}."
             exit 1
           }
@@ -100,7 +100,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release edit "${TAG}" --latest
-          gh release view "${TAG}" --json tagName,isLatest,url
+          ATUAL=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)
+          echo "Latest no repositorio: ${ATUAL}"
+          [ "${ATUAL}" = "${TAG}" ] || {
+            echo "::error::A Release Latest e ${ATUAL}, esperado ${TAG}."
+            exit 1
+          }
 
       - name: Verificacao pos-rollback
         run: |
