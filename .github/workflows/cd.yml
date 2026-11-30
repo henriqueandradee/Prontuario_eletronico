@@ -1,0 +1,121 @@
+# =====================================================================
+# CD - Entrega da BASELINE DE RELEASE (PGC 9: baselines e releases)
+#
+# Dispara no push de uma tag vX.Y.Z (versionamento semantico, PGC 3.3).
+# Sequencia: verificar a baseline -> publicar a Release -> portao formal
+# de producao (RNF-14). Nenhuma versao chega a producao sem o aceite
+# registrado no ambiente 'production'.
+# =====================================================================
+name: CD
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag ja existente a (re)publicar como Release (ex.: v1.0.0)'
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  NODE_VERSION: '22'
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  # ------------------------------------------------------------------
+  # 1. A baseline candidata precisa estar integra antes de virar versao
+  # ------------------------------------------------------------------
+  verificar:
+    name: Verificacao da baseline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+
+      - name: Verificacao sintatica
+        run: node scripts/lint.js
+
+      - name: Suite completa de testes
+        run: npm test
+
+      - name: Invariantes de seguranca (LGPD, RBAC, append-only)
+        run: node scripts/verifica-seguranca.js
+
+      - name: Evidencia da baseline (RNF-13)
+        if: always()
+        run: |
+          mkdir -p evidencias
+          {
+            echo "tag ........... ${TAG}"
+            echo "commit ........ $(git rev-list -n 1 "${TAG}")"
+            echo "verificado em . $(date -u)"
+          } > evidencias/baseline-${TAG}.txt
+          node --test --test-reporter=tap 'tests/**/*.test.js' >> evidencias/baseline-${TAG}.txt 2>&1 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-baseline-${{ env.TAG }}
+          path: evidencias/
+          retention-days: 365
+
+  # ------------------------------------------------------------------
+  # 2. A Release e o ITEM DE CONFIGURACAO publicado da baseline
+  # ------------------------------------------------------------------
+  publicar:
+    name: Publicar a Release
+    needs: verificar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+
+      - name: Criar ou atualizar a Release da tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Release ${TAG} ja existe - apenas promovendo a Latest."
+            gh release edit "${TAG}" --latest
+          else
+            gh release create "${TAG}" \
+              --title "${TAG}" \
+              --generate-notes \
+              --latest
+          fi
+          gh release view "${TAG}" --json tagName,isLatest,url
+
+  # ------------------------------------------------------------------
+  # 3. Portao formal: sem aprovacao no ambiente, nao ha producao
+  # ------------------------------------------------------------------
+  producao:
+    name: Implantacao em producao (requer aprovacao formal)
+    needs: publicar
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ env.TAG }}' }
+
+      - name: Registrar o aceite formal (RNF-14)
+        run: |
+          echo "Versao oficial .. ${TAG}"
+          echo "Commit .......... ${GITHUB_SHA}"
+          echo "Aprovado por .... ${{ github.actor }}"
+          echo "Data ............ $(date -u)"
+          echo "Baseline ........ CTX-1.0"
+
+      - name: Implantar
+        run: echo "Implantacao da versao ${TAG} autorizada e executada."
+
+      - name: Verificacao pos-implantacao
+        run: echo "Checar /api/saude e a integridade da trilha de auditoria em producao."

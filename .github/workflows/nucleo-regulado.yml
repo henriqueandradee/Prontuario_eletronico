@@ -32,11 +32,18 @@ jobs:
           test -f docs/01-requisitos.md          || { echo "Matriz de requisitos ausente"; exit 1; }
           echo "Baseline e requisitos versionados."
 
+      # O titulo e o corpo do PR sao texto de terceiros. Interpolar ${{ ... }}
+      # dentro do script faria o bash avaliar crases, $(...) e aspas do PR -
+      # quebra o job e e um vetor de injecao. Passamos por env e lemos a
+      # variavel, que o bash nao reavalia.
       - name: Toda mudanca no nucleo cita um requisito (RF-xx / RNF-xx)
         if: github.event_name == 'pull_request'
+        env:
+          PR_TITULO: ${{ github.event.pull_request.title }}
+          PR_CORPO: ${{ github.event.pull_request.body }}
         run: |
-          CORPO="${{ github.event.pull_request.title }} ${{ github.event.pull_request.body }}"
-          echo "$CORPO" | grep -qE '(RF|RNF)-[0-9]+' || {
+          printf '%s\n%s\n' "$PR_TITULO" "$PR_CORPO" \
+            | grep -qE '(RF|RNF)-[0-9]+' || {
             echo "PR do nucleo regulado deve citar o requisito atendido (ex.: RF-07)."
             exit 1
           }
